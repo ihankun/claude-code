@@ -152,13 +152,13 @@ export class RemoteSessionManager {
   ): void {
     // Handle control requests (permission prompts from CCR)
     if (message.type === 'control_request') {
-      this.handleControlRequest(message)
+      this.handleControlRequest(message as SDKControlRequest)
       return
     }
 
     // Handle control cancel requests (server cancelling a pending permission prompt)
     if (message.type === 'control_cancel_request') {
-      const { request_id } = message
+      const { request_id } = message as SDKControlCancelRequest
       const pendingRequest = this.pendingPermissionRequests.get(request_id)
       logForDebugging(
         `[RemoteSessionManager] Permission request cancelled: ${request_id}`,
@@ -187,14 +187,15 @@ export class RemoteSessionManager {
    * Handle control requests from CCR (e.g., permission requests)
    */
   private handleControlRequest(request: SDKControlRequest): void {
-    const { request_id, request: inner } = request
+    const requestId = request.request_id as string
+    const inner = request.request as SDKControlPermissionRequest
 
     if (inner.subtype === 'can_use_tool') {
       logForDebugging(
         `[RemoteSessionManager] Permission request for tool: ${inner.tool_name}`,
       )
-      this.pendingPermissionRequests.set(request_id, inner)
-      this.callbacks.onPermissionRequest(inner, request_id)
+      this.pendingPermissionRequests.set(requestId, inner)
+      this.callbacks.onPermissionRequest(inner, requestId)
     } else {
       // Send an error response for unrecognized subtypes so the server
       // doesn't hang waiting for a reply that never comes.
@@ -205,7 +206,7 @@ export class RemoteSessionManager {
         type: 'control_response',
         response: {
           subtype: 'error',
-          request_id,
+          request_id: requestId,
           error: `Unsupported control request subtype: ${inner.subtype}`,
         },
       }

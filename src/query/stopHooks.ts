@@ -133,25 +133,33 @@ export async function* handleStopHooks(
   // --bare / SIMPLE: skip background bookkeeping (prompt suggestion,
   // memory extraction, auto-dream). Scripted -p calls don't want auto-memory
   // or forked agents contending for resources during shutdown.
+  // Poor mode: also skip prompt suggestion and memory extraction.
+  const poorMode = feature('POOR')
+    ? (await import('../commands/poor/poorMode.js')).isPoorModeActive()
+    : false
   if (!isBareMode()) {
     // Inline env check for dead code elimination in external builds
-    if (!isEnvDefinedFalsy(process.env.CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION)) {
+    if (
+      !isEnvDefinedFalsy(process.env.CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION) &&
+      !poorMode
+    ) {
       void executePromptSuggestion(stopHookContext)
     }
     if (
       feature('EXTRACT_MEMORIES') &&
       !toolUseContext.agentId &&
-      isExtractModeActive()
+      isExtractModeActive() &&
+      !poorMode
     ) {
       // Fire-and-forget in both interactive and non-interactive. For -p/SDK,
       // print.ts drains the in-flight promise after flushing the response
       // but before gracefulShutdownSync (see drainPendingExtraction).
       void extractMemoriesModule!.executeExtractMemories(
         stopHookContext,
-        toolUseContext.appendSystemMessage,
+        toolUseContext.appendSystemMessage as ((msg: import('../types/message.js').SystemMessage) => void) | undefined,
       )
     }
-    if (!toolUseContext.agentId) {
+    if (!toolUseContext.agentId && !poorMode) {
       void executeAutoDream(stopHookContext, toolUseContext.appendSystemMessage)
     }
   }
@@ -202,7 +210,7 @@ export async function* handleStopHooks(
         yield result.message
         // Track toolUseID from progress messages and count hooks
         if (result.message.type === 'progress' && result.message.toolUseID) {
-          stopHookToolUseID = result.message.toolUseID
+          stopHookToolUseID = result.message.toolUseID as string
           hookCount++
           // Extract hook command and prompt text from progress data
           const progressData = result.message.data as HookProgress
@@ -215,7 +223,7 @@ export async function* handleStopHooks(
         }
         // Track errors and output from attachments
         if (result.message.type === 'attachment') {
-          const attachment = result.message.attachment
+          const attachment = result.message.attachment!
           if (
             'hookEvent' in attachment &&
             (attachment.hookEvent === 'Stop' ||
@@ -223,18 +231,18 @@ export async function* handleStopHooks(
           ) {
             if (attachment.type === 'hook_non_blocking_error') {
               hookErrors.push(
-                attachment.stderr || `Exit code ${attachment.exitCode}`,
+                (attachment.stderr as string) || `Exit code ${attachment.exitCode}`,
               )
               // Non-blocking errors always have output
               hasOutput = true
             } else if (attachment.type === 'hook_error_during_execution') {
-              hookErrors.push(attachment.content)
+              hookErrors.push(attachment.content as string)
               hasOutput = true
             } else if (attachment.type === 'hook_success') {
               // Check if successful hook produced any stdout/stderr
               if (
-                (attachment.stdout && attachment.stdout.trim()) ||
-                (attachment.stderr && attachment.stderr.trim())
+                (attachment.stdout && (attachment.stdout as string).trim()) ||
+                (attachment.stderr && (attachment.stderr as string).trim())
               ) {
                 hasOutput = true
               }
@@ -248,7 +256,7 @@ export async function* handleStopHooks(
                   i.durationMs === undefined,
               )
               if (info) {
-                info.durationMs = attachment.durationMs
+                info.durationMs = attachment.durationMs as number
               }
             }
           }
@@ -368,7 +376,7 @@ export async function* handleStopHooks(
               result.message.type === 'progress' &&
               result.message.toolUseID
             ) {
-              teammateHookToolUseID = result.message.toolUseID
+              teammateHookToolUseID = result.message.toolUseID as string
             }
             yield result.message
           }
@@ -410,7 +418,7 @@ export async function* handleStopHooks(
       for await (const result of teammateIdleGenerator) {
         if (result.message) {
           if (result.message.type === 'progress' && result.message.toolUseID) {
-            teammateHookToolUseID = result.message.toolUseID
+            teammateHookToolUseID = result.message.toolUseID as string
           }
           yield result.message
         }

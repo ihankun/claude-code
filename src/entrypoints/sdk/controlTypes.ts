@@ -1,62 +1,34 @@
-export type SDKControlInitializeRequest = {
-  subtype: 'initialize'
-  [key: string]: unknown
-}
+/**
+ * SDK Control Types — inferred from Zod schemas in controlSchemas.ts / coreSchemas.ts.
+ *
+ * These types define the control protocol between the CLI bridge and the server.
+ * Used by bridge/transport layer, remote session manager, and CLI print/IO paths.
+ */
+import type { z } from 'zod'
+import type {
+  SDKControlRequestSchema,
+  SDKControlResponseSchema,
+  SDKControlInitializeRequestSchema,
+  SDKControlInitializeResponseSchema,
+  SDKControlMcpSetServersResponseSchema,
+  SDKControlReloadPluginsResponseSchema,
+  SDKControlPermissionRequestSchema,
+  SDKControlCancelRequestSchema,
+  SDKControlRequestInnerSchema,
+  StdoutMessageSchema,
+  StdinMessageSchema,
+} from './controlSchemas.js'
+import type { SDKPartialAssistantMessageSchema } from './coreSchemas.js'
 
-export type SDKControlCancelRequest = {
-  subtype: 'cancel'
-  [key: string]: unknown
-}
-
-export type SDKControlPermissionRequest = {
-  subtype: 'permission'
-  [key: string]: unknown
-}
-
-export type SDKControlRequestInner =
-  | SDKControlInitializeRequest
-  | SDKControlCancelRequest
-  | SDKControlPermissionRequest
-  | { subtype: string; [key: string]: unknown }
-
-export type SDKControlRequest = {
-  type: 'control_request'
-  request_id: string
-  request: SDKControlRequestInner
-}
-
-export type SDKControlInitializeResponse = {
-  ok?: boolean
-  [key: string]: unknown
-}
-
-export type SDKControlMcpSetServersResponse = {
-  ok?: boolean
-  [key: string]: unknown
-}
-
-export type SDKControlReloadPluginsResponse = {
-  ok?: boolean
-  [key: string]: unknown
-}
-
-export type SDKControlResponse = {
-  type: 'control_response'
-  request_id?: string
-  response: Record<string, unknown>
-}
-
-export type SDKPartialAssistantMessage = {
-  type: 'assistant'
-  [key: string]: unknown
-}
-
-export type StdinMessage = {
-  type: string
-  [key: string]: unknown
-}
-
-export type StdoutMessage = {
-  type: string
-  [key: string]: unknown
-}
+export type SDKControlRequest = z.infer<ReturnType<typeof SDKControlRequestSchema>>
+export type SDKControlResponse = z.infer<ReturnType<typeof SDKControlResponseSchema>>
+export type StdoutMessage = z.infer<ReturnType<typeof StdoutMessageSchema>>
+export type SDKControlInitializeRequest = z.infer<ReturnType<typeof SDKControlInitializeRequestSchema>>
+export type SDKControlInitializeResponse = z.infer<ReturnType<typeof SDKControlInitializeResponseSchema>>
+export type SDKControlMcpSetServersResponse = z.infer<ReturnType<typeof SDKControlMcpSetServersResponseSchema>>
+export type SDKControlReloadPluginsResponse = z.infer<ReturnType<typeof SDKControlReloadPluginsResponseSchema>>
+export type StdinMessage = z.infer<ReturnType<typeof StdinMessageSchema>>
+export type SDKPartialAssistantMessage = z.infer<ReturnType<typeof SDKPartialAssistantMessageSchema>>
+export type SDKControlPermissionRequest = z.infer<ReturnType<typeof SDKControlPermissionRequestSchema>>
+export type SDKControlCancelRequest = z.infer<ReturnType<typeof SDKControlCancelRequestSchema>>
+export type SDKControlRequestInner = z.infer<ReturnType<typeof SDKControlRequestInnerSchema>>

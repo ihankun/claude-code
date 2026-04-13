@@ -32,12 +32,12 @@ import {
 import type {
   AgentDefinition,
   AgentDefinitionsResult,
-} from '../tools/AgentTool/loadAgentsDir.js'
-import { SKILL_TOOL_NAME } from '../tools/SkillTool/constants.js'
+} from '@claude-code-best/builtin-tools/tools/AgentTool/loadAgentsDir.js'
+import { SKILL_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/SkillTool/constants.js'
 import {
   getLimitedSkillToolCommands,
   getSkillToolInfo as getSlashCommandInfo,
-} from '../tools/SkillTool/prompt.js'
+} from '@claude-code-best/builtin-tools/tools/SkillTool/prompt.js'
 import type {
   AssistantMessage,
   AttachmentMessage,
@@ -288,8 +288,8 @@ async function countSystemTokens(
       )
       .map(content => ({ name: extractSectionName(content), content })),
     ...Object.entries(systemContext)
-      .filter(([, content]) => content.length > 0)
-      .map(([name, content]) => ({ name, content })),
+      .filter(([, content]) => (content as string).length > 0)
+      .map(([name, content]) => ({ name, content: content as string })),
   ]
 
   if (namedEntries.length < 1) {
@@ -384,7 +384,7 @@ async function countBuiltInToolTokens(
 
   // Check if tool search is enabled
   const { isToolSearchEnabled } = await import('./toolSearch.js')
-  const { isDeferredTool } = await import('../tools/ToolSearchTool/prompt.js')
+  const { isDeferredTool } = await import('@claude-code-best/builtin-tools/tools/ToolSearchTool/prompt.js')
   const isDeferred = await isToolSearchEnabled(
     model ?? '',
     tools,
@@ -445,9 +445,10 @@ async function countBuiltInToolTokens(
     if (messages) {
       const deferredToolNameSet = new Set(deferredBuiltinTools.map(t => t.name))
       for (const msg of messages) {
-        if (msg.type === 'assistant') {
-          for (const block of msg.message.content) {
+        if (msg.type === 'assistant' && Array.isArray(msg.message!.content)) {
+          for (const block of msg.message!.content) {
             if (
+              typeof block !== 'string' &&
               'type' in block &&
               block.type === 'tool_use' &&
               'name' in block &&
@@ -667,7 +668,7 @@ export async function countMcpToolTokens(
   // Check if tool search is enabled - if so, MCP tools are deferred
   // isToolSearchEnabled handles threshold calculation internally for TstAuto mode
   const { isToolSearchEnabled } = await import('./toolSearch.js')
-  const { isDeferredTool } = await import('../tools/ToolSearchTool/prompt.js')
+  const { isDeferredTool } = await import('@claude-code-best/builtin-tools/tools/ToolSearchTool/prompt.js')
 
   const isDeferred = await isToolSearchEnabled(
     model,
@@ -682,9 +683,10 @@ export async function countMcpToolTokens(
   if (isDeferred && messages) {
     const mcpToolNameSet = new Set(mcpTools.map(t => t.name))
     for (const msg of messages) {
-      if (msg.type === 'assistant') {
-        for (const block of msg.message.content) {
+      if (msg.type === 'assistant' && Array.isArray(msg.message!.content)) {
+        for (const block of msg.message!.content) {
           if (
+            typeof block !== 'string' &&
             'type' in block &&
             block.type === 'tool_use' &&
             'name' in block &&
@@ -784,11 +786,12 @@ function processAssistantMessage(
   breakdown: MessageBreakdown,
 ): void {
   // Process each content block individually
-  for (const block of msg.message.content) {
+  const contentBlocks = Array.isArray(msg.message!.content) ? msg.message!.content : []
+  for (const block of contentBlocks) {
     const blockStr = jsonStringify(block)
     const blockTokens = roughTokenCountEstimation(blockStr)
 
-    if ('type' in block && block.type === 'tool_use') {
+    if (typeof block !== 'string' && 'type' in block && block.type === 'tool_use') {
       breakdown.toolCallTokens += blockTokens
       const toolName = ('name' in block ? block.name : undefined) || 'unknown'
       breakdown.toolCallsByType.set(
@@ -808,20 +811,19 @@ function processUserMessage(
   toolUseIdToName: Map<string, string>,
 ): void {
   // Handle both string and array content
-  if (typeof msg.message.content === 'string') {
+  if (typeof msg.message!.content === 'string') {
     // Simple string content
-    const tokens = roughTokenCountEstimation(msg.message.content)
+    const tokens = roughTokenCountEstimation(msg.message!.content)
     breakdown.userMessageTokens += tokens
     return
   }
 
   // Process each content block individually
-  for (const block of msg.message.content) {
+  for (const block of (msg.message!.content ?? [])) {
     const blockStr = jsonStringify(block)
     const blockTokens = roughTokenCountEstimation(blockStr)
 
     if ('type' in block && block.type === 'tool_result') {
-      breakdown.toolResultTokens += blockTokens
       const toolUseId = 'tool_use_id' in block ? block.tool_use_id : undefined
       const toolName =
         (toolUseId ? toolUseIdToName.get(toolUseId) : undefined) || 'unknown'
@@ -871,12 +873,12 @@ async function approximateMessageTokens(
   // Build a map of tool_use_id to tool_name for easier lookup
   const toolUseIdToName = new Map<string, string>()
   for (const msg of microcompactResult.messages) {
-    if (msg.type === 'assistant') {
-      for (const block of msg.message.content) {
-        if ('type' in block && block.type === 'tool_use') {
-          const toolUseId = 'id' in block ? block.id : undefined
+    if (msg.type === 'assistant' && Array.isArray(msg.message!.content)) {
+      for (const block of msg.message!.content) {
+        if (typeof block !== 'string' && 'type' in block && block.type === 'tool_use') {
+          const toolUseId = 'id' in block ? (block.id as string) : undefined
           const toolName =
-            ('name' in block ? block.name : undefined) || 'unknown'
+            (('name' in block ? block.name : undefined) as string | undefined) || 'unknown'
           if (toolUseId) {
             toolUseIdToName.set(toolUseId, toolName)
           }
@@ -888,11 +890,11 @@ async function approximateMessageTokens(
   // Process each message for detailed breakdown
   for (const msg of microcompactResult.messages) {
     if (msg.type === 'assistant') {
-      processAssistantMessage(msg, breakdown)
+      processAssistantMessage(msg as AssistantMessage, breakdown)
     } else if (msg.type === 'user') {
-      processUserMessage(msg, breakdown, toolUseIdToName)
+      processUserMessage(msg as UserMessage, breakdown, toolUseIdToName)
     } else if (msg.type === 'attachment') {
-      processAttachment(msg, breakdown)
+      processAttachment(msg as AttachmentMessage, breakdown)
     }
   }
 
@@ -902,12 +904,12 @@ async function approximateMessageTokens(
       if (_.type === 'assistant') {
         return {
           // Important: strip out fields like id, etc. -- the counting API errors if they're present
-          role: 'assistant',
+          role: 'assistant' as const,
           content: _.message.content,
         }
       }
       return _.message
-    }),
+    }) as Anthropic.Beta.Messages.BetaMessageParam[],
     [],
   )
 

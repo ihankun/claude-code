@@ -34,7 +34,7 @@ import { builtInCommandNames } from '../commands.js'
 import { COMMAND_NAME_TAG, TICK_TAG } from '../constants/xml.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from '../services/analytics/growthbook.js'
 import * as sessionIngress from '../services/api/sessionIngress.js'
-import { REPL_TOOL_NAME } from '../tools/REPLTool/constants.js'
+import { REPL_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/REPLTool/constants.js'
 import {
   type AgentId,
   asAgentId,
@@ -1033,7 +1033,7 @@ class Project {
           'sourceToolAssistantUUID' in message &&
           message.sourceToolAssistantUUID
         ) {
-          effectiveParentUuid = message.sourceToolAssistantUUID
+          effectiveParentUuid = message.sourceToolAssistantUUID as UUID
         }
 
         const transcriptMessage: TranscriptMessage = {
@@ -1058,6 +1058,7 @@ class Project {
           entrypoint: getEntrypoint(),
           cwd: getCwd(),
           sessionId,
+          timestamp: new Date().toISOString(),
           version: VERSION,
           gitBranch,
           slug,
@@ -1926,9 +1927,9 @@ function applyPreservedSegmentRelinks(
       messages.set(uuid, {
         ...msg,
         message: {
-          ...msg.message,
+          ...msg.message!,
           usage: {
-            ...msg.message.usage,
+            ...msg.message!.usage,
             input_tokens: 0,
             output_tokens: 0,
             cache_creation_input_tokens: 0,
@@ -2120,7 +2121,7 @@ function recoverOrphanedParallelToolResults(
   chain: TranscriptMessage[],
   seen: Set<UUID>,
 ): TranscriptMessage[] {
-  type ChainAssistant = Extract<TranscriptMessage, { type: 'assistant' }>
+  type ChainAssistant = TranscriptMessage & { type: 'assistant' }
   const chainAssistants = chain.filter(
     (m): m is ChainAssistant => m.type === 'assistant',
   )
@@ -2130,7 +2131,7 @@ function recoverOrphanedParallelToolResults(
   // already in chain order, so later iterations overwrite → last wins.
   const anchorByMsgId = new Map<string, ChainAssistant>()
   for (const a of chainAssistants) {
-    if (a.message.id) anchorByMsgId.set(a.message.id, a)
+    if (a.message!.id) anchorByMsgId.set(a.message!.id, a)
   }
 
   // O(n) precompute: sibling groups and TR index.
@@ -2139,15 +2140,15 @@ function recoverOrphanedParallelToolResults(
   const siblingsByMsgId = new Map<string, TranscriptMessage[]>()
   const toolResultsByAsst = new Map<UUID, TranscriptMessage[]>()
   for (const m of messages.values()) {
-    if (m.type === 'assistant' && m.message.id) {
-      const group = siblingsByMsgId.get(m.message.id)
+    if (m.type === 'assistant' && m.message!.id) {
+      const group = siblingsByMsgId.get(m.message!.id)
       if (group) group.push(m)
-      else siblingsByMsgId.set(m.message.id, [m])
+      else siblingsByMsgId.set(m.message!.id, [m])
     } else if (
       m.type === 'user' &&
       m.parentUuid &&
-      Array.isArray(m.message.content) &&
-      m.message.content.some(b => b.type === 'tool_result')
+      Array.isArray(m.message!.content) &&
+      (m.message!.content as Array<{type: string}>).some(b => b.type === 'tool_result')
     ) {
       const group = toolResultsByAsst.get(m.parentUuid)
       if (group) group.push(m)
@@ -2163,7 +2164,7 @@ function recoverOrphanedParallelToolResults(
   const inserts = new Map<UUID, TranscriptMessage[]>()
   let recoveredCount = 0
   for (const asst of chainAssistants) {
-    const msgId = asst.message.id
+    const msgId = asst.message!.id
     if (!msgId || processedGroups.has(msgId)) continue
     processedGroups.add(msgId)
 
@@ -2225,7 +2226,7 @@ export function checkResumeConsistency(chain: Message[]): void {
   for (let i = chain.length - 1; i >= 0; i--) {
     const m = chain[i]!
     if (m.type !== 'system' || m.subtype !== 'turn_duration') continue
-    const expected = m.messageCount
+    const expected = m.messageCount as number | undefined
     if (expected === undefined) return
     // `i` is the 0-based index of the checkpoint in the reconstructed chain.
     // The checkpoint was appended AFTER messageCount messages, so its own
@@ -4356,7 +4357,7 @@ export function isLoggableMessage(m: Message): boolean {
   // user-configured hook output that is useful for session context on resume.
   if (m.type === 'attachment' && getUserType() !== 'ant') {
     if (
-      m.attachment.type === 'hook_additional_context' &&
+      m.attachment!.type === 'hook_additional_context' &&
       isEnvTruthy(process.env.CLAUDE_CODE_SAVE_HOOK_ADDITIONAL_CONTEXT)
     ) {
       return true
@@ -4369,8 +4370,8 @@ export function isLoggableMessage(m: Message): boolean {
 function collectReplIds(messages: readonly Message[]): Set<string> {
   const ids = new Set<string>()
   for (const m of messages) {
-    if (m.type === 'assistant' && Array.isArray(m.message.content)) {
-      for (const b of m.message.content) {
+    if (m.type === 'assistant' && Array.isArray(m.message!.content)) {
+      for (const b of m.message!.content as Array<{type: string; name: string; id: string}>) {
         if (b.type === 'tool_use' && b.name === REPL_TOOL_NAME) {
           ids.add(b.id)
         }
@@ -4487,9 +4488,9 @@ export async function findUnresolvedToolUse(
     // Find the tool use but make sure there's not also a result
     for (const message of messages.values()) {
       if (message.type === 'assistant') {
-        const content = message.message.content
+        const content = message.message!.content
         if (Array.isArray(content)) {
-          for (const block of content) {
+          for (const block of content as Array<{type: string; id: string}>) {
             if (block.type === 'tool_use' && block.id === toolUseId) {
               toolUseMessage = message
               break
@@ -4497,9 +4498,9 @@ export async function findUnresolvedToolUse(
           }
         }
       } else if (message.type === 'user') {
-        const content = message.message.content
+        const content = message.message!.content
         if (Array.isArray(content)) {
-          for (const block of content) {
+          for (const block of content as Array<{type: string; tool_use_id: string}>) {
             if (
               block.type === 'tool_result' &&
               block.tool_use_id === toolUseId
@@ -4512,7 +4513,7 @@ export async function findUnresolvedToolUse(
       }
     }
 
-    return toolUseMessage
+    return toolUseMessage as AssistantMessage | null
   } catch {
     return null
   }

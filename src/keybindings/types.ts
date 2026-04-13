@@ -1,17 +1,9 @@
-export type KeybindingContextName = string
-export type KeybindingAction = string
-export type ParsedKeystroke = {
-  key?: string
-  ctrl?: boolean
-  alt?: boolean
-  shift?: boolean
-  meta?: boolean
-}
-export type ParsedBinding = {
-  action: string
-  keys: ParsedKeystroke[]
-}
-export type KeybindingBlock = {
-  context?: KeybindingContextName
-  bindings?: ParsedBinding[]
-}
+// Re-export types from @anthropic/ink keybindings module
+export type {
+  ParsedBinding,
+  ParsedKeystroke,
+  KeybindingContextName,
+  KeybindingBlock,
+  Chord,
+  KeybindingAction,
+} from '@anthropic/ink'
